@@ -514,7 +514,7 @@ setInterval(()=>{if(mode)save()},5000);
 
 modal('末日搜刮',
   `<p>喪屍爆發第 ${S.day} 天。你開著一台房車在城市裡求生：走到真實世界的便利商店、藥局、加油站附近就能搜刮物資，躲開或擊倒喪屍，再決定誰能坐上只有 ${S.seats} 張床位的房車。</p>
-   <p class="dim">真實定位模式會用手機 GPS 和 OpenStreetMap 的店家資料。在預覽視窗裡多半用不了，可以先玩示範模式（點地圖移動，電腦可用方向鍵）。</p>`,
+   <p class="dim">真實定位模式會用手機 GPS 和 OpenStreetMap 的店家資料。在預覽視窗裡多半用不了，可以先玩示範模式（點地圖移動，電腦可用方向鍵）。</p><p class="dim">地圖資料 © OpenStreetMap contributors</p>`,
   [{t:'示範模式',main:true,fn:startDemo},{t:'用我的真實位置',fn:startReal,keep:true}]);
 }
 </script>
