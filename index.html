@@ -62,6 +62,22 @@ button:focus-visible{outline:3px solid #ffd2c4;outline-offset:2px}
 .bars i{flex:1;height:10px;background:#3a2a25;border-radius:5px;overflow:hidden}
 .bars i b{display:block;height:100%}
 .blog{font-size:14px;color:var(--dim);min-height:40px}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.tabs button{min-height:40px;padding:4px 11px;font-size:14px}
+.opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.opts.one{grid-template-columns:minmax(0,1fr);margin-top:8px}
+.opts button{text-align:left;line-height:1.3}
+.opts small{display:block;font-weight:400;font-size:13px;color:var(--dim)}
+.tabs [aria-pressed=true],.opts [aria-pressed=true]{border-color:var(--acc);background:#4a2a20}
+#modal.half .card{max-height:46dvh;padding:12px 14px}
+#modal.half h2{font-size:18px;margin:0}
+#modal.half p{margin:2px 0}
+#modal.half .tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:6px 0}
+#modal.half .tabs button{min-height:36px;padding:2px}
+#modal.half #mA{position:sticky;bottom:-12px;background:var(--panel);padding:8px 0 4px;margin-top:4px}
+.pet{position:static;width:100%;height:150px;border-radius:8px}
+.name{display:grid;gap:4px;font-size:14px;color:var(--dim);margin-top:10px}
+.name input{font:inherit;font-size:16px;min-height:44px;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
 .tag{display:inline-block;border:1px solid var(--line);border-radius:6px;padding:0 6px;font-size:13px;margin-right:4px;color:var(--dim)}
 .card ul{margin:6px 0;padding-left:20px;font-size:14px}
 @media (prefers-reduced-motion:reduce){#toast,#banner{transition:none}}
@@ -84,7 +100,7 @@ button:focus-visible{outline:3px solid #ffd2c4;outline-offset:2px}
     <button id="bSearch" class="main">搜刮</button>
     <button id="bHeal">治療</button>
     <button id="bFix">修車</button>
-    <button id="bGo">房車出發</button>
+    <button id="bRV">進車內</button>
   </div>
   <div id="party"></div>
   <ol id="log"></ol>
@@ -107,7 +123,7 @@ const rng=seed=>()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>
 const wrap=a=>{while(a>Math.PI)a-=2*Math.PI;while(a<-Math.PI)a+=2*Math.PI;return a};
 const inFrame=(()=>{try{return window.self!==window.top}catch(e){return true}})();
 
-const SEARCH_R=35,RV_R=30,DETECT_R=70,WARN_R=30;
+const SEARCH_R=35,LEG=400,DOG_SC=2,DETECT_R=70,WARN_R=30;
 const TYPES={
   conv:{n:'便利商店',g:'超',c:'#3f9a72',loot:[['food',1,3],['water',1,3],['med',0,1]]},
   market:{n:'超市',g:'市',c:'#4a86c0',loot:[['food',2,5],['water',2,4]]},
@@ -121,7 +137,7 @@ const RES={food:'食物',water:'水',med:'醫療包',fuel:'燃料',parts:'零件
 const ROLES=[
   {k:'scout',r:'偵察兵',sc:3,d:'偵查 +3，最容易提早發現喪屍潮'},
   {k:'doc',r:'醫生',sc:0,d:'每天替全隊治療 15 點生命'},
-  {k:'mech',r:'機械師',sc:0,d:'房車出發少耗 1 燃料，每天修房車 10%'},
+  {k:'mech',r:'機械師',sc:0,d:'房車省油三分之一，每天修房車 10%'},
   {k:'vet',r:'退伍軍人',sc:1,d:'戰鬥傷害 +1，比較不容易被咬中；偵查 +1'},
   {k:'cook',r:'廚師',sc:0,d:'全隊每天少吃 1 份食物'},
   {k:'kid',r:'孩子',sc:1,d:'吃得少，眼睛尖（偵查 +1），常多找到 1 件物品'},
@@ -133,19 +149,19 @@ const ZK=[{n:'遊蕩者',hp:2,sp:1.0,dmg:[6,12],c:'#8fb35a'},{n:'跑者',hp:2,sp
 const HORDE={n:'喪屍潮',hp:6,sp:0,dmg:[8,16],c:'#8fb35a',horde:1};
 
 /* ---------- state ---------- */
-const fresh=()=>({hp:100,food:4,water:4,med:1,fuel:3,parts:0,ammo:3,rv:100,day:1,steps:0,kills:0,searches:0,party:[],seats:3,region:0,looted:{},checked:{},auto:true,alerts:true});
+const fresh=()=>({hp:100,food:4,water:4,med:1,fuel:3,parts:0,ammo:3,rv:100,day:1,steps:0,kills:0,searches:0,party:[],seats:3,region:0,looted:{},checked:{},auto:true,alerts:true,leg:0,meet:40,dog:null,dogMet:false,decor:{},own:{},meal:null,rvGift:false});
 let S=fresh();
 try{const s=JSON.parse(localStorage.getItem('zsurv-v1'));if(s&&s.hp>0)S=Object.assign(fresh(),s)}catch(e){}
 const save=()=>{try{localStorage.setItem('zsurv-v1',JSON.stringify(S))}catch(e){}};
 const has=k=>S.party.some(p=>p.k===k);
 const lv=()=>Math.min(5,1+Math.floor(S.searches/4));
-const teamScout=()=>S.party.reduce((a,p)=>a+roleOf(p.k).sc,0);
-const detectP=()=>Math.min(.95,.1+.12*(lv()+teamScout()));
+const teamScout=()=>S.party.reduce((a,p)=>a+roleOf(p.k).sc,0)+(S.dog?DOG_SC:0);
+const detectP=()=>Math.min(.95,.1+.12*(lv()+teamScout()+(mealOn('tea')?2:0)));
 const isHorde=p=>shash(p.id+'|'+S.day)<Math.min(.5,.18+.03*S.day);
 
 let mode=null,paused=true,view='fp',hordeOn=0;
 const P={x:0,y:0,tx:null,ty:null,dir:Math.PI/2,vdir:Math.PI/2,walk:0};
-let W={pois:[],roads:[],blocks:[],rv:{x:0,y:0},zombies:[]};
+let W={pois:[],roads:[],blocks:[],zombies:[]};
 let geo=null,offline=false;
 const arrived=new Set();
 const away=[];
@@ -202,14 +218,14 @@ $('#tAuto').onclick=()=>{S.auto=!S.auto;P.tx=P.ty=null;save();syncTools();toast(
 function syncTools(){
   $('#tAlert').classList.toggle('on',S.alerts);$('#tAlert').textContent=S.alerts?'提醒 開':'提醒 關';
   $('#tWake').classList.toggle('on',!!wake);
-  $('#tView').textContent=view==='fp'?'地圖':'街景';
+  $('#tView').hidden=view==='rv';$('#tView').textContent=view==='fp'?'地圖':'街景';
   $('#tAuto').hidden=mode!=='demo';$('#tAuto').classList.toggle('on',S.auto);
 }
 
 /* ---------- modal ---------- */
 function modal(title,body,acts,low){
   paused=true;$('#mT').textContent=title;$('#mB').innerHTML=body;
-  $('#modal').classList.toggle('low',!!low);
+  $('#modal').classList.toggle('low',!!low);$('#modal').classList.toggle('half',low==='half');
   const a=$('#mA');a.innerHTML='';
   acts.forEach(o=>{const b=document.createElement('button');b.textContent=o.t;if(o.main)b.className='main';if(o.warn)b.className='warn';if(o.dis)b.disabled=true;
     b.onclick=()=>{if(o.keep){o.fn&&o.fn()}else{close();o.fn&&o.fn()}};a.appendChild(b)});
@@ -238,7 +254,7 @@ function genCity(c,seed,tag){
 }
 function buildDemo(){
   const c={x:S.region*3000,y:0};genCity(c,1000+S.region*77,'（示範）');
-  W.rv={x:c.x+4,y:-12};P.x=c.x+10;P.y=-4;P.tx=P.ty=null;arrived.clear();
+  P.x=c.x+10;P.y=-4;P.tx=P.ty=null;arrived.clear();
 }
 
 /* ---------- real world: GPS + OpenStreetMap ---------- */
@@ -305,13 +321,13 @@ async function startReal(){
       [{t:'再試一次',main:true,fn:startReal},{t:'改玩示範模式',fn:startDemo}]);
   }
   geo={lat:pos.coords.latitude,lon:pos.coords.longitude,last:{x:0,y:0}};
-  W={pois:[],roads:[],blocks:[],rv:{x:0,y:0},zombies:[]};P.x=P.y=0;P.tx=P.ty=null;arrived.clear();
+  W={pois:[],roads:[],blocks:[],zombies:[]};P.x=P.y=0;P.tx=P.ty=null;arrived.clear();
   mode='real';$('#mode').textContent='真實定位';syncTools();
   navigator.geolocation.watchPosition(onGPS,()=>{},{enableHighAccuracy:true,maximumAge:2000});
   try{
     const data=await fetchOSM(geo.lat,geo.lon,status);cacheOSM(geo.lat,geo.lon,data);
     const n=mergeOSM(data);offline=false;close();
-    log(`房車停在你現在的位置。附近找到 ${n} 個搜刮點。`);
+    log(`你把房車開上了街。附近找到 ${n} 個搜刮點。`);
     if(!n){goOffline();toast('附近 450 公尺內沒有登錄的商店，先放上隨機地點')}
   }catch(e){
     const c=cachedOSM(geo.lat,geo.lon);
@@ -337,7 +353,7 @@ let fetching=false,lastFix=null;
 function onGPS(pos){
   const p=toXY(pos.coords.latitude,pos.coords.longitude);
   if(lastFix){const d=Math.hypot(p.x-lastFix.x,p.y-lastFix.y);
-    if(d>3&&d<200){S.steps+=Math.round(d/0.7);P.walk+=d;P.dir=Math.atan2(p.y-lastFix.y,p.x-lastFix.x);lastFix=p}}
+    if(d>3&&d<200){S.steps+=Math.round(d/0.7);P.walk+=d;drive(d);P.dir=Math.atan2(p.y-lastFix.y,p.x-lastFix.x);lastFix=p}}
   else lastFix=p;
   P.x=p.x;P.y=p.y;
   if(!offline&&!fetching&&Math.hypot(P.x-geo.last.x,P.y-geo.last.y)>300){
@@ -397,8 +413,48 @@ function fix(){
 }
 
 /* ---------- survivors ---------- */
+const DOG_NAME='豆豆';
+/* A small sitting dog; (x,y) is where it sits, s is pixels per metre */
+function drawDog(g,x,y,s,t){
+  const still=reduce.matches,wag=still?.3:Math.sin(t*9)*.45,br=still?0:Math.sin(t*2)*.006*s,tilt=still?.08:Math.sin(t*.8)*.12;
+  const F='#a8743f',D='#7c522b',C='#e6d5b4',e=(c,a,b,rx,ry,ro=0)=>{g.fillStyle=c;g.beginPath();g.ellipse(a,b,rx,ry,ro,0,6.3);g.fill()};
+  g.save();g.translate(x,y);
+  e('rgba(0,0,0,.35)',0,0,.24*s,.045*s);
+  g.save();g.translate(.13*s,-.08*s);g.rotate(wag);g.strokeStyle=F;g.lineCap='round';g.lineWidth=.06*s;g.beginPath();g.moveTo(0,0);g.quadraticCurveTo(.16*s,-.04*s,.13*s,-.18*s);g.stroke();g.strokeStyle=C;g.lineWidth=.035*s;g.beginPath();g.moveTo(.145*s,-.12*s);g.lineTo(.13*s,-.18*s);g.stroke();g.restore();
+  e(D,-.12*s,-.07*s,.08*s,.075*s);e(D,.12*s,-.07*s,.08*s,.075*s);
+  e(F,0,-.17*s-br,.14*s,.18*s);e(C,0,-.16*s-br,.085*s,.14*s);
+  for(const i of[-1,1]){g.fillStyle=F;g.fillRect(i*.055*s-.03*s,-.16*s,.06*s,.14*s);e(C,i*.055*s,-.018*s,.042*s,.026*s)}
+  g.translate(0,-.36*s-br);g.rotate(tilt);
+  for(const i of[-1,1]){g.fillStyle=D;g.beginPath();g.moveTo(i*.05*s,-.1*s);g.quadraticCurveTo(i*.16*s,-.2*s,i*.17*s,-.03*s);g.quadraticCurveTo(i*.14*s,.03*s,i*.11*s,-.02*s);g.fill()}
+  e(F,0,0,.14*s,.125*s);e(C,-.055*s,.035*s,.06*s,.055*s);e(C,.055*s,.035*s,.06*s,.055*s);e(C,0,.055*s,.065*s,.05*s);
+  const blink=!still&&t%4<.12;
+  for(const i of[-1,1]){e('#1a110c',i*.055*s,-.015*s,.024*s,blink?.004*s:.028*s);if(!blink)e('#fff',i*.055*s+.008*s,-.025*s,.008*s,.008*s)}
+  e('#1a110c',0,.035*s,.025*s,.018*s);e('#c4615a',0,.09*s,.02*s,.03*s);
+  g.strokeStyle='#1a110c';g.lineWidth=Math.max(1,.009*s);g.beginPath();g.moveTo(-.04*s,.066*s);g.quadraticCurveTo(-.015*s,.08*s,0,.056*s);g.quadraticCurveTo(.015*s,.08*s,.04*s,.066*s);g.stroke();
+  g.restore();
+}
+function meetDog(){
+  S.dogMet=true;save();
+  const nm=()=>($('#dogName').value.trim()||DOG_NAME).slice(0,6);
+  alertP('info','路邊有動靜','一隻小狗搖著尾巴跑了過來');
+  modal('遇到一隻小狗',
+    `<canvas id="dogCv" class="pet" role="img" aria-label="一隻坐著搖尾巴的棕色小狗"></canvas>
+     <p>牠髒兮兮的，看起來餓了好幾天，卻一直跟在房車旁邊搖尾巴。</p>
+     <p class="dim">小狗不佔床位，也不多吃存糧。鼻子很靈，偵查 +${DOG_SC}，更容易提早發現喪屍潮。</p>
+     <label class="name">幫牠取個名字<input id="dogName" maxlength="6" value="${DOG_NAME}" autocomplete="off"></label>`,
+    [{t:'帶牠上房車',main:true,fn:()=>{S.dog={n:nm()};log(`${S.dog.n}跳上了房車，成為你的第一個夥伴。`);toast(`${S.dog.n}：汪！`);save();hud()}},
+     {t:'讓牠離開',fn:()=>log('小狗回頭看了你一眼，慢慢走遠了。')}]);
+  const c=$('#dogCv'),g=c.getContext('2d');
+  (function loop(){
+    if(!c.isConnected||$('#modal').hidden)return;
+    const d=devicePixelRatio||1,w=c.clientWidth,h=c.clientHeight;if(c.width!==Math.round(w*d)){c.width=Math.round(w*d);c.height=Math.round(h*d)}
+    g.setTransform(d,0,0,d,0,0);const bg=g.createLinearGradient(0,0,0,h);bg.addColorStop(0,'#2a2024');bg.addColorStop(.62,'#4a342a');bg.addColorStop(.63,'#2b2723');bg.addColorStop(1,'#1b1816');g.fillStyle=bg;g.fillRect(0,0,w,h);
+    drawDog(g,w/2,h*.9,h*1.45,tick);requestAnimationFrame(loop);
+  })();
+}
 function survivor(){
   if(paused)return;
+  if(!S.dogMet)return meetDog();
   const role=pick(ROLES),name=pick(NAMES.filter(n=>!S.party.some(p=>p.n===n)));
   const bitten=Math.random()<.3;
   const s={n:name,k:role.k,r:role.r,d:role.d,bitten};
@@ -426,7 +482,7 @@ function senses(){
     if(d<DETECT_R&&!(p.id in S.checked)){
       S.checked[p.id]='';
       if(isHorde(p)&&Math.random()<detectP()){
-        const sc=S.party.filter(m=>roleOf(m.k).sc>0);
+        const sc=S.party.filter(m=>roleOf(m.k).sc>0);if(S.dog)sc.push(S.dog);
         const who=sc.length&&Math.random()<.65?pick(sc).n:'你';
         S.checked[p.id]=who;
         alertP('danger','發現喪屍潮',`${who}察覺 ${p.name} 裡有一大群喪屍`);log(`${who}發現 ${p.name} 裡藏著喪屍潮。`);
@@ -452,6 +508,7 @@ function updZ(dt){
   }
 }
 function battle(z,opt={}){
+  if(view==='rv')leaveRV();
   const vet=has('vet'),horde=!!z.k.horde;
   P.dir=P.vdir=Math.atan2(z.y-P.y,z.x-P.x);
   if(!horde){const a=P.dir;z.x=P.x+Math.cos(a)*3.2;z.y=P.y+Math.sin(a)*3.2}
@@ -486,7 +543,7 @@ function battle(z,opt={}){
     }
     let hit,dmg;
     if(a==='shoot'){if(S.ammo<1)return act('melee',isAuto);S.ammo--;hit=Math.random()<.9;dmg=2+(vet?1:0);msg=hit?'槍聲響起，命中！':'子彈打偏了。'}
-    else{hit=Math.random()<(vet?.8:.68);dmg=1+(vet?1:0)+(horde&&S.party.length?1:0);msg=hit?(horde&&S.party.length?'你和隊友一起揮棍砸倒一片。':'你用鐵棍狠狠砸中它。'):'你揮空了。'}
+    else{hit=Math.random()<(vet?.8:.68);dmg=1+(vet?1:0)+(mealOn('grill')?1:0)+(horde&&S.party.length?1:0);msg=hit?(horde&&S.party.length?'你和隊友一起揮棍砸倒一片。':'你用鐵棍狠狠砸中它。'):'你揮空了。'}
     if(hit)z.hp-=dmg;
     if(z.hp<=0){finish();
       W.zombies=W.zombies.filter(q=>q!==z);S.kills+=horde?6:1;
@@ -500,26 +557,30 @@ function battle(z,opt={}){
   resetIdle();draw();
 }
 
-/* ---------- travel / day ---------- */
-function travel(){
-  if(dist(P,W.rv)>RV_R)return toast('先走回房車旁邊');
-  const cost=has('mech')?2:3;
-  if(S.rv<=0)return toast('房車壞了，需要零件修理');
-  if(S.fuel<cost)return toast(`燃料不足，需要 ${cost} 份（去加油站找）`);
-  modal('開房車前往下一區？',`<p>消耗燃料 ${cost} 份，並結束今天。</p><p class="dim">晚上全隊要吃飯喝水：${1+S.party.length} 人。</p>`,
-    [{t:'出發',main:true,fn:()=>endDay(cost)},{t:'再等等'}]);
+/* ---------- driving / day ---------- */
+function drive(d){
+  S.meet-=d; // metres left until the next roadside encounter
+  if(S.meet<=0&&!paused&&!cooking){S.meet=R(200,400);save();survivor()}
+  S.leg=(S.leg||0)+d;const leg=has('mech')?LEG*1.5:LEG;
+  while(S.leg>=leg){S.leg-=leg;
+    if(S.fuel>0){S.fuel--;S.rv=Math.max(0,S.rv-2);if(!S.fuel)alertP('info','燃料用完了','找加油站補充，硬開下去房車會壞得很快')}
+    else{S.rv=Math.max(0,S.rv-8);log('沒有燃料還硬開，房車耐久 -8%。')}
+  }
 }
-function endDay(cost){
-  S.fuel-=cost;const dmg=R(4,14);S.rv=Math.max(0,S.rv-dmg);
-  const ppl=1+S.party.length,kids=S.party.filter(p=>p.k==='kid').length;
-  const needF=Math.max(1,ppl-(has('cook')?1:0)-Math.floor(kids*.5)),needW=ppl;
-  const notes=[`路上撞開了廢車，房車耐久 -${dmg}%。`];
+function sleepUI(){
+  if(cooking)return;const nd=nightNeed();
+  modal('在房車裡睡一晚？',`<p>今晚全隊需要食物 ${nd.food}、水 ${nd.water}（現有 ${S.food}、${S.water}）。</p><p class="dim">隔天附近地點的物資會補充，喪屍潮的位置也會改變。</p>`,
+    [{t:'睡到明天',main:true,fn:endDay},{t:'再等等'}]);
+}
+function endDay(){
+  const{food:needF,water:needW}=nightNeed();
+  const notes=[];
   const fOK=S.food>=needF,wOK=S.water>=needW;
   S.food=Math.max(0,S.food-needF);S.water=Math.max(0,S.water-needW);
-  notes.push(`全隊吃掉食物 ${needF}、水 ${needW}。`);
+  notes.push(`全隊吃掉食物 ${needF}、水 ${needW}。${mealOn('stew')?'白天的燉菜還很飽足，少吃了 1 份。':''}`);
   if(!fOK||!wOK){
     const loss=(fOK?0:15)+(wOK?0:20);S.hp-=loss;notes.push(`物資不夠，你挨餓受渴，生命 -${loss}。`);
-    if(S.party.length&&Math.random()<.6){const m=S.party.splice(R(0,S.party.length-1),1)[0];notes.push(`${m.n} 受不了飢餓，半夜自己離開了。`)}
+    if(S.party.length&&Math.random()<Math.max(.2,.6-comfort()*.04)){const m=S.party.splice(R(0,S.party.length-1),1)[0];notes.push(`${m.n} 受不了飢餓，半夜自己離開了。`)}
   }
   for(const m of[...S.party]){
     if(m.bitten&&Math.random()<.55){
@@ -527,19 +588,254 @@ function endDay(cost){
       notes.push(`半夜，${m.n} 開始抽搐……他被咬過。你們把屍變的他推下車，你受傷了，生命 -${hurt}。`);
     }
   }
+  if(fOK&&wOK&&S.rv>0&&restHP()){S.hp=Math.min(100,S.hp+restHP());notes.push(`在布置過的房車裡睡了好覺，生命 +${restHP()}。`)}
   if(has('doc')){S.hp=Math.min(100,S.hp+15);notes.push('醫生替大家處理了傷口，生命 +15。')}
   if(has('mech')){S.rv=Math.min(100,S.rv+10);notes.push('機械師修了房車，耐久 +10%。')}
   if(S.hp<=0){S.hp=0;save();return gameOver(`在第 ${S.day} 天的夜裡倒下了。`)}
-  S.day++;S.region++;S.looted={};S.checked={};arrived.clear();save();
-  if(mode==='demo')buildDemo();else{W.zombies=[];W.rv={x:P.x,y:P.y}}
-  modal(`第 ${S.day} 天`,notes.map(n=>`<p>${esc(n)}</p>`).join('')+(mode==='real'?'<p class="dim">房車停在你現在的位置，附近地點的物資已補充，喪屍潮的位置也變了。</p>':'<p class="dim">房車抵達新的街區。</p>'),[{t:'繼續求生',main:true}]);
+  S.day++;S.looted={};S.checked={};arrived.clear();save();
+  W.zombies=[];
+  modal(`第 ${S.day} 天`,notes.map(n=>`<p>${esc(n)}</p>`).join('')+'<p class="dim">附近地點的物資已補充，喪屍潮的位置也變了。</p>',[{t:'繼續求生',main:true}]);
   log(`第 ${S.day} 天開始。`);
 }
 function gameOver(why){
-  const d=S.day,k=S.kills,st=S.steps,keep={alerts:S.alerts,auto:S.auto};S=Object.assign(fresh(),keep);save();arrived.clear();
-  modal('你沒能活下去',`<p>你${esc(why)}</p><p class="dim">撐了 ${d} 天，擊倒 ${k} 隻喪屍，走了約 ${st} 步。</p>`,[{t:'重新開始',main:true,fn:()=>{if(mode==='demo')buildDemo();else{W.zombies=[];W.rv={x:P.x,y:P.y}}log('新的倖存者，新的開始。')}}]);
+  const d=S.day,k=S.kills,st=S.steps,keep={alerts:S.alerts,auto:S.auto,decor:S.decor,own:S.own,rvGift:S.rvGift};if(view==='rv')leaveRV();S=Object.assign(fresh(),keep);save();arrived.clear();
+  modal('你沒能活下去',`<p>你${esc(why)}</p><p class="dim">撐了 ${d} 天，擊倒 ${k} 隻喪屍，走了約 ${st} 步。</p>`,[{t:'重新開始',main:true,fn:()=>{if(mode==='demo')buildDemo();else W.zombies=[];log('新的倖存者，新的開始。')}}]);
 }
-$('#bSearch').onclick=search;$('#bHeal').onclick=heal;$('#bFix').onclick=fix;$('#bGo').onclick=travel;
+const inRV=(a,b)=>()=>mode&&(view==='rv'?a():b());
+$('#bSearch').onclick=inRV(()=>cooking?serve():cookUI(),search);
+$('#bHeal').onclick=inRV(()=>decorUI(),heal);
+$('#bFix').onclick=inRV(sleepUI,fix);
+$('#bRV').onclick=inRV(leaveRV,enterRV);
+
+/* ---------- RV interior: decorate, cook, talk ---------- */
+const SLOTS={
+  wallc:{n:'牆壁',opts:[{k:'wood',n:'原木',c:['#6b4a30','#5a3d27','#7d5838']},{k:'cream',n:'奶油白',c:['#b5a688','#9c8d70','#c6b89a']},{k:'army',n:'軍綠',c:['#4f5a3c','#424b32','#5e6a48']},{k:'navy',n:'夜藍',c:['#33465c','#2a3a4d','#3f556f']}]},
+  floor:{n:'地板',opts:[{k:'plank',n:'木地板',c:['#4a3424','#3b291c']},{k:'tile',n:'棋盤磚',c:['#8d8371','#3a3631']},{k:'steel',n:'鐵板',c:['#4b4e50','#3e4143']}]},
+  lamp:{n:'燈光',opts:[{k:'bulb',n:'裸燈泡'},{k:'camp',n:'露營燈',cost:1,cf:1},{k:'string',n:'串燈',cost:2,cf:2}]},
+  curtain:{n:'窗簾',opts:[{k:'none',n:'不掛'},{k:'red',n:'磚紅窗簾',cost:1,cf:1,c:['#a4442f','#8a3524']},{k:'flower',n:'碎花窗簾',cost:2,cf:2,c:['#c9b98f','#b3a277']}]},
+  bed:{n:'床鋪',opts:[{k:'old',n:'舊床墊'},{k:'wool',n:'羊毛毯',cost:1,cf:1},{k:'quilt',n:'拼布棉被',cost:2,cf:2}]},
+  wall:{n:'牆飾',opts:[{k:'none',n:'留白'},{k:'map',n:'逃生地圖',cost:1,cf:1},{k:'photo',n:'全家福',cost:1,cf:1},{k:'dart',n:'飛鏢靶',cost:2,cf:2}]},
+  rug:{n:'地毯',opts:[{k:'none',n:'不鋪'},{k:'round',n:'編織圓毯',cost:1,cf:1},{k:'red',n:'紅地毯',cost:2,cf:2}]},
+  desk:{n:'檯面',opts:[{k:'none',n:'空著'},{k:'plant',n:'小盆栽',cost:1,cf:1},{k:'radio',n:'收音機',cost:3,cf:3}]}
+};
+const RECIPES=[
+  {k:'soup',n:'罐頭熱湯',use:{food:1,water:1},hp:15,d:'最省料的一餐'},
+  {k:'stew',n:'大鍋燉菜',use:{food:2,water:2},hp:20,d:'今晚全隊少吃 1 份食物'},
+  {k:'tea',n:'提神熱茶',use:{water:2},hp:5,d:'今天偵查 +2'},
+  {k:'grill',n:'鐵板大餐',use:{food:3},hp:25,d:'今天近戰傷害 +1'}
+];
+const TALK={scout:'外面安靜得不太對勁，我先盯著窗戶。',doc:'傷口要保持乾淨，熱食也是一種藥。',mech:'引擎的聲音怪怪的，有零件記得留給我。',vet:'輪流守夜，我值第一班。',cook:'給我一點食材，我就能變出一桌菜。',kid:'我們什麼時候可以回家？',scav:'別人不要的東西，在我這裡都是寶。'};
+const ROLEC={scout:'#5f7a4a',doc:'#d9d4c8',mech:'#4a6a8c',vet:'#5a5a3c',cook:'#c9803c',kid:'#c95a5a',scav:'#7a5a8c'};
+let cooking=null,decorSlot=null,camY=null;
+const optOf=s=>SLOTS[s].opts.find(o=>o.k===S.decor[s])||SLOTS[s].opts[0];
+const comfort=()=>Object.keys(SLOTS).reduce((a,s)=>a+(optOf(s).cf||0),0);
+const restHP=()=>Math.min(20,comfort()*2);
+const mealOn=k=>!!S.meal&&S.meal.day===S.day&&S.meal.k===k;
+function nightNeed(){
+  const ppl=1+S.party.length,kids=S.party.filter(p=>p.k==='kid').length;
+  return{food:Math.max(mealOn('stew')?0:1,ppl-(has('cook')?1:0)-Math.floor(kids*.5)-(mealOn('stew')?1:0)),water:ppl};
+}
+function enterRV(){
+  view='rv';camY=null;
+  if(!S.rvGift){S.rvGift=true;S.parts+=4;save();log('你在房車置物櫃翻到 4 個零件，可以拿來裝潢。');toast('在置物櫃翻到 4 個零件！')}
+  syncTools();hud();
+}
+function leaveRV(){view='fp';cooking=null;decorSlot=null;syncTools();hud()}
+
+function decorUI(slot='wallc'){
+  if(cooking)return;
+  decorSlot=slot;const cur=optOf(slot);
+  const owned=o=>!o.cost||S.own[slot+':'+o.k];
+  modal('裝潢房車',
+    `<p class="dim">零件 ${S.parts}・舒適度 ${comfort()}・吃飽睡一晚生命 +${restHP()}</p>
+     <div class="tabs">${Object.entries(SLOTS).map(([k,s])=>`<button data-s="${k}" aria-pressed="${k===slot}">${s.n}</button>`).join('')}</div>
+     <div class="opts">${SLOTS[slot].opts.map(o=>`<button data-o="${o.k}" aria-pressed="${o===cur}"${!owned(o)&&S.parts<o.cost?' disabled':''}>${o.n}<small>${o===cur?'使用中':owned(o)?(o.cost?'已擁有':'免費'):`零件 ${o.cost}`}${o.cf?`・舒適 +${o.cf}`:''}</small></button>`).join('')}</div>`,
+    [{t:'完成',main:true,fn:()=>{decorSlot=null}}],'half');
+  $('#mB').querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>decorUI(b.dataset.s));
+  $('#mB').querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>{
+    const o=SLOTS[slot].opts.find(o=>o.k===b.dataset.o);
+    if(!owned(o)){if(S.parts<o.cost)return;S.parts-=o.cost;S.own[slot+':'+o.k]=1;log(`房車多了「${o.n}」。`)}
+    S.decor[slot]=o.k;save();hud();decorUI(slot);
+  });
+}
+
+function cookUI(){
+  if(cooking)return;
+  const nd=nightNeed();
+  modal('今天煮什麼？',
+    `<p class="dim">現有食物 ${S.food}、水 ${S.water}。今晚全隊需要食物 ${nd.food}、水 ${nd.water}，記得留一些。</p>${has('cook')?'<p class="dim">廚師幫忙掌廚，每道菜多回復 10 生命。</p>':''}
+     <div class="opts one">${RECIPES.map(r=>`<button data-r="${r.k}"${Object.entries(r.use).some(([k,v])=>S[k]<v)?' disabled':''}>${r.n}<small>${Object.entries(r.use).map(([k,v])=>`${RES[k]} ${v}`).join('、')}・生命 +${r.hp+(has('cook')?10:0)}・${r.d}</small></button>`).join('')}</div>`,
+    [{t:'先不煮'}]);
+  $('#mB').querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{
+    const r=RECIPES.find(r=>r.k===b.dataset.r);
+    for(const k in r.use)S[k]-=r.use[k];
+    save();close();cooking={r,t:0};hud();
+  });
+}
+/* Heat gauge zones: under-cooked, good, perfect, good, burnt */
+const ZONES=[[.5,'raw'],[.68,'good'],[.82,'perfect'],[.92,'good'],[1.01,'burnt']];
+const COOK_T=4.5;
+function serve(){
+  if(!cooking)return;
+  const{r,t}=cooking,q=ZONES.find(z=>t<z[0])?.[1]||'burnt';cooking=null;
+  const bad=q==='raw'||q==='burnt',base=r.hp+(has('cook')?10:0);
+  const hp=Math.round(base*(bad?.4:q==='perfect'?1.5:1)),got=Math.min(100,S.hp+hp)-S.hp;
+  S.hp+=got;
+  if(!bad&&r.k!=='soup')S.meal={k:r.k,day:S.day};
+  const head={raw:'還沒熟…',good:'好吃！',perfect:'完美火候！',burnt:'燒焦了…'}[q];
+  const eff=bad?(r.k==='soup'?'':'沒有額外效果'):r.k==='soup'?'':r.d;
+  banner(bad?'danger':'info',head,[`${r.n}：${got?`生命 +${got}`:'生命已滿'}`,eff].filter(Boolean).join('・'));
+  log(`煮了${r.n}，${head}${got?` 生命 +${got}。`:''}`);
+  if(S.alerts)beep(bad?'danger':'info');
+  save();hud();
+}
+
+function drawRV(dt){
+  const f=Math.min(Wd*.67,Hd*.75),EY=1.3,L=-1.2,Rr=1.2,H=2.15,B=3.4,N=.35;
+  // while decorating, slide the room up so the chosen spot stays visible above the panel
+  const free=decorSlot?$('#modal .card').getBoundingClientRect().top-map.getBoundingClientRect().top:Hd;
+  const goal=!decorSlot?Hd*.5:/rug|floor/.test(decorSlot)?Math.min(Hd*.5,free-12-EY*f/1.5):Math.min(Hd*.5,free*.56);
+  camY=camY==null||reduce.matches?goal:camY+(goal-camY)*Math.min(1,dt*8);
+  const V=(x,y,z)=>[Wd/2+x*f/z,camY-(y-EY)*f/z];
+  const path=pts=>{cx.beginPath();pts.forEach((p,i)=>i?cx.lineTo(p[0],p[1]):cx.moveTo(p[0],p[1]));cx.closePath()};
+  const q=(c,...pts)=>{cx.fillStyle=c;path(pts);cx.fill()};
+  const line=(c,w,...pts)=>{cx.strokeStyle=c;cx.lineWidth=w;cx.beginPath();pts.forEach((p,i)=>i?cx.lineTo(p[0],p[1]):cx.moveTo(p[0],p[1]));cx.stroke()};
+  const back=(c,x0,x1,y0,y1,z)=>q(c,V(x0,y0,z),V(x1,y0,z),V(x1,y1,z),V(x0,y1,z));
+  const flat=(c,x0,x1,y,z0,z1)=>q(c,V(x0,y,z0),V(x1,y,z0),V(x1,y,z1),V(x0,y,z1));
+  const side=(c,x,y0,y1,z0,z1)=>q(c,V(x,y0,z0),V(x,y0,z1),V(x,y1,z1),V(x,y1,z0));
+  const dot=(c,p,r)=>{cx.fillStyle=c;cx.beginPath();cx.arc(p[0],p[1],r,0,6.3);cx.fill()};
+  const box=(x0,x1,y0,y1,z0,z1,cf,ct,cs)=>{if(y1<EY)flat(ct,x0,x1,y1,z0,z1);if(x1<0)side(cs,x1,y0,y1,z0,z1);if(x0>0)side(cs,x0,y0,y1,z0,z1);back(cf,x0,x1,y0,y1,z0)};
+  const hit=(act,...pts)=>hits.push({act,x0:Math.min(...pts.map(p=>p[0]))-6,x1:Math.max(...pts.map(p=>p[0]))+6,y0:Math.min(...pts.map(p=>p[1]))-6,y1:Math.max(...pts.map(p=>p[1]))+6});
+  const marks={},D=s=>optOf(s).k;
+  hits=[];cx.lineCap='butt';cx.lineJoin='round';
+  cx.fillStyle='#0f0c0a';cx.fillRect(0,0,Wd,Hd);
+  // shell
+  const wc=optOf('wallc').c,fc=optOf('floor').c;
+  q('#8c8069',V(L,H,N),V(Rr,H,N),V(Rr,H,B),V(L,H,B));
+  for(let z=1;z<B;z+=.6)line('rgba(0,0,0,.18)',1.5,V(L,H,z),V(Rr,H,z));
+  side(wc[1],L,0,H,N,B);side(wc[1],Rr,0,H,N,B);back(wc[0],L,Rr,0,H,B);
+  for(let y=.3;y<H;y+=.3){line('rgba(0,0,0,.16)',1.2,V(L,y,N),V(L,y,B),V(Rr,y,B),V(Rr,y,N))}
+  line(wc[2],3,V(L,H,N),V(L,H,B),V(Rr,H,B),V(Rr,H,N));
+  if(D('floor')==='tile'){for(let i=0;i<8;i++)for(let j=0;j<11;j++)flat(fc[(i+j)%2],L+i*.3,L+(i+1)*.3,0,N+j*.28,Math.min(B,N+(j+1)*.28))}
+  else{flat(fc[0],L,Rr,0,N,B);
+    if(D('floor')==='plank')for(let i=1;i<8;i++)line(fc[1],2,V(L+i*.3,0,N),V(L+i*.3,0,B));
+    else for(let i=0;i<8;i++)for(let j=0;j<9;j++){const p=V(L+.15+i*.3,0,.6+j*.32);cx.fillStyle=fc[1];cx.fillRect(p[0]-3,p[1]-1,6,2)}}
+  marks.wallc=[V(L,H,B),V(Rr,.5,B)];marks.floor=[V(-.6,0,1.35),V(.6,0,2.45)];
+  // back window
+  const a=V(-.62,1.68,B),b=V(.62,.98,B),ww=b[0]-a[0],wh=b[1]-a[1];
+  cx.save();cx.beginPath();cx.rect(a[0],a[1],ww,wh);cx.clip();
+  const sky=cx.createLinearGradient(0,a[1],0,b[1]);sky.addColorStop(0,'#1d1620');sky.addColorStop(1,'#8a4a2c');cx.fillStyle=sky;cx.fillRect(a[0],a[1],ww,wh);
+  for(let i=0;i<11;i++){const h=hash(i,S.region+5);cx.fillStyle='#1b1518';cx.fillRect(a[0]+i*ww/11,b[1]-wh*(.2+h*.5),ww/11+1,wh);if(h>.6){cx.fillStyle='rgba(255,170,90,.6)';cx.fillRect(a[0]+(i+.4)*ww/11,b[1]-wh*h*.4,2,2)}}
+  const zx=a[0]+ww*(reduce.matches?.7:((tick*.03)%1.4-.2)),zs=wh*.3;
+  cx.fillStyle='#0d0b0c';cx.fillRect(zx-zs*.17,b[1]-zs*.85,zs*.34,zs);cx.fillRect(zx,b[1]-zs*.75,zs*.45,zs*.12);dot('#0d0b0c',[zx,b[1]-zs],zs*.18);
+  cx.restore();
+  cx.strokeStyle='#d8cfb9';cx.lineWidth=4;cx.strokeRect(a[0],a[1],ww,wh);line('#d8cfb9',2.5,[Wd/2,a[1]],[Wd/2,b[1]]);
+  marks.curtain=[V(-.86,1.8,B),V(.86,.9,B)];
+  if(D('curtain')!=='none'){
+    const c=optOf('curtain').c;line('#2a211a',3,V(-.9,1.77,B),V(.9,1.77,B));
+    for(const sd of[-1,1])for(let i=0;i<5;i++){const x0=sd*(.84-i*.09);back(c[i%2],Math.min(x0,x0-sd*.09),Math.max(x0,x0-sd*.09),.9+(i%2)*.012,1.77,B);
+      if(D('curtain')==='flower')for(let j=0;j<4;j++)dot(j%2?'#b5503c':'#5f7a4a',V(x0-sd*.045,1+j*.2+(i%2)*.1,B),Math.max(1.4,f*.006))}
+  }
+  // rug
+  marks.rug=[V(-.58,0,1.5),V(.58,0,2.4)];
+  if(D('rug')==='red'){flat('#8a2f24',-.55,.55,.005,1.5,2.4);flat('#c9a45a',-.47,.47,.006,1.57,2.32);flat('#9c3a2c',-.42,.42,.007,1.61,2.27);
+    for(const z of[1.78,2.05])q('#c9a45a',V(0,.01,z-.09),V(.13,.01,z),V(0,.01,z+.09),V(-.13,.01,z))}
+  if(D('rug')==='round')[['#b59b6a',.52],['#7d6a45',.42],['#c4ab7a',.32],['#8f5a3a',.2],['#c4ab7a',.09]].forEach(([c,r])=>q(c,...Array.from({length:28},(_,i)=>V(Math.cos(i/28*6.283)*r,.005,1.95+Math.sin(i/28*6.283)*r*.85))));
+  // bed
+  box(L,Rr,0,.42,2.5,B,'#3d2a1c','#4a3424','#3d2a1c');
+  const bk=D('bed');
+  flat(bk==='wool'?'#9a8f80':'#a89f8c',L,Rr,.5,2.5,B);back(bk==='wool'?'#857a6b':'#8f8675',L,Rr,.3,.5,2.5);
+  if(bk==='old'){for(let i=1;i<8;i++)line('rgba(60,50,40,.4)',1.5,V(L+i*.3,.3,2.5),V(L+i*.3,.5,2.5),V(L+i*.3,.5,B));flat('rgba(90,60,30,.35)',-.3,.25,.5,2.6,2.9)}
+  if(bk==='wool')for(const[y0,y1]of[[.33,.36],[.4,.44]])back('#8a2f24',L,Rr,y0,y1,2.5);
+  if(bk==='quilt'){const C=['#b5503c','#d8b56a','#5f7a5a','#4a6a8c','#d9cfb8'];
+    for(let i=0;i<10;i++){const x0=L+i*.24,x1=x0+.24;back(C[(i*2)%5],x0,x1,.36,.5,2.5);back(C[(i*3+1)%5],x0,x1,.2,.36,2.5);for(let j=0;j<3;j++)flat(C[(i+j*2)%5],x0,x1,.5,2.5+j*.2,2.7+j*.2)}}
+  for(const x of[-.75,.15])box(x,x+.6,.5,.62,3.12,3.34,'#d9d2c0','#e8e2d2','#bdb5a2');
+  marks.bed=[V(L,.55,2.5),V(Rr,.15,2.5)];
+  // people
+  const person=(m,x,y,z)=>{
+    const s=f/z,k=m.k==='kid'?.78:1,[px,py]=V(x,y,z),bw=.36*s*k,bh=.46*s*k,br=reduce.matches?0:Math.sin(tick*1.6+x*9)*.008*s,skin='#d6a47c',c=ROLEC[m.k]||'#777';
+    cx.fillStyle='#2f2b2b';cx.fillRect(px-bw*.42,py-.02*s,bw*.36,.34*s*k);cx.fillRect(px+bw*.06,py-.02*s,bw*.36,.34*s*k);
+    cx.fillStyle=c;cx.beginPath();cx.roundRect(px-bw/2,py-bh-br,bw,bh+br+.04*s,.07*s);cx.fill();
+    cx.strokeStyle=c;cx.lineWidth=.09*s*k;cx.lineCap='round';cx.beginPath();cx.moveTo(px-bw*.5,py-bh*.8);cx.lineTo(px-bw*.6,py-bh*.3);cx.lineTo(px-bw*.2,py-bh*.08);cx.moveTo(px+bw*.5,py-bh*.8);cx.lineTo(px+bw*.6,py-bh*.3);cx.lineTo(px+bw*.2,py-bh*.08);cx.stroke();cx.lineCap='butt';
+    const hy=py-bh-.13*s*k-br,r=.135*s*k;dot(skin,[px,hy],r);
+    cx.fillStyle=m.k==='cook'?'#eee7d8':m.k==='vet'?'#4a4a30':m.k==='mech'?'#c9803c':'#2a1c14';cx.beginPath();cx.arc(px,hy-r*.12,r*1.06,Math.PI,0);cx.fill();
+    if(m.k==='cook')cx.fillRect(px-r*.8,hy-r*1.9,r*1.6,r*1.1);
+    if(m.k==='doc'){cx.fillStyle='#c2382b';cx.fillRect(px-.02*s,py-bh*.72,.04*s,.13*s);cx.fillRect(px-.065*s,py-bh*.72+.045*s,.13*s,.04*s)}
+    cx.fillStyle='#1b1310';cx.fillRect(px-r*.45,hy+r*.12,r*.2,r*.26);cx.fillRect(px+r*.25,hy+r*.12,r*.2,r*.26);
+    cx.font=`700 12px ${FONT}`;cx.textAlign='center';cx.textBaseline='middle';const tw=cx.measureText(m.n).width+10,ty=hy-r*(m.k==='cook'?2.1:1.1)-12;
+    cx.fillStyle='rgba(20,17,14,.75)';cx.fillRect(px-tw/2,ty-9,tw,18);cx.fillStyle='#efe6d6';cx.fillText(m.n,px,ty);
+    hit(()=>toast(`${m.n}：${TALK[m.k]||'……'}`),[px-bw*.6,ty-9],[px+bw*.6,py+.3*s]);
+  };
+  if(S.party[2])person(S.party[2],.12,.5,2.55);
+  if(S.dog){const[px,py]=V(-.12,0,1.85),s=f/1.85;drawDog(cx,px,py,s*1.15,tick);hit(()=>{toast(`${S.dog.n}：汪！汪！`);if(S.alerts)beep('info')},[px-.25*s,py-.6*s],[px+.3*s,py])}
+  // wall decoration (right wall)
+  const M=(u,v)=>V(1.19,1.3+v*.52,2.45-u*.75),mq=(c,u0,u1,v0,v1)=>q(c,M(u0,v0),M(u1,v0),M(u1,v1),M(u0,v1)),wd=D('wall');
+  marks.wall=[M(0,1),M(1,0),M(1,1),M(0,0)];
+  if(wd==='map'){mq('#cdbb8c',0,1,0,1);line('#8a7a55',2,M(.05,.3),M(.4,.45),M(.7,.3),M(.95,.5));line('#8a7a55',2,M(.35,.05),M(.4,.45),M(.3,.95));line('#c2382b',2.5,M(.15,.15),M(.4,.45),M(.65,.6),M(.8,.85));dot('#c2382b',M(.8,.85),4)}
+  if(wd==='photo'){mq('#5a3a20',.12,.88,.05,.95);mq('#d9cfb8',.2,.8,.14,.86);mq('#7f9aa8',.25,.75,.2,.8);[[.36,.42,'#a4442f'],[.5,.5,'#4a6a8c'],[.64,.34,'#d8b56a']].forEach(([u,v,c])=>{mq(c,u-.06,u+.06,.2,v);dot('#d6a47c',M(u,v+.08),f*.013)})}
+  if(wd==='dart')[['#1a1613',.5],['#d9cfb8',.42],['#2f5a3c',.33],['#d9cfb8',.24],['#a4342a',.14],['#1a1613',.05]].forEach(([c,r])=>{q(c,...Array.from({length:24},(_,i)=>M(.5+Math.cos(i/24*6.283)*r,.5+Math.sin(i/24*6.283)*r)))});
+  // sofa (right)
+  side('#5a4436',1.12,.4,.88,1.2,2.42);back('#4c392d',1.12,Rr,0,.88,1.2);
+  box(.7,Rr,0,.42,1.2,2.42,'#4c392d','#7a5d48','#5f4838');line('#4c392d',2,V(.7,.42,1.8),V(Rr,.42,1.8));
+  if(S.party[1])person(S.party[1],.9,.44,2.15);
+  if(S.party[0])person(S.party[0],.86,.44,1.6);
+  // supply shelves (left wall) show what you actually carry
+  for(const[y,key]of[[1.72,'food'],[1.42,'water']]){
+    flat('#3d2a1c',L,-.95,y,1.3,2.4);side('#4a3424',-.95,y-.035,y,1.3,2.4);
+    for(let i=0;i<Math.min(6,S[key]);i++){const z=2.32-i*.18,s=f/z,[px,py]=V(-1.02,y,z);
+      if(key==='food'){cx.fillStyle=['#b5503c','#c9983c','#5f7a5a'][i%3];cx.fillRect(px-.05*s,py-.14*s,.1*s,.14*s);cx.fillStyle='#c9c2b2';cx.fillRect(px-.05*s,py-.15*s,.1*s,.025*s);cx.fillRect(px-.05*s,py-.02*s,.1*s,.02*s)}
+      else{cx.fillStyle='rgba(120,175,205,.85)';cx.fillRect(px-.04*s,py-.15*s,.08*s,.15*s);cx.fillStyle='#e8e2d2';cx.fillRect(px-.02*s,py-.19*s,.04*s,.04*s)}}
+  }
+  // kitchen counter (left)
+  box(L,-.68,0,.85,1.25,2.42,'#6d5a45','#a39a88','#7d6850');
+  for(const z of[1.62,2.02])line('#54432f',2,V(-.68,.05,z),V(-.68,.78,z));
+  for(const z of[1.54,1.7,2.1])line('#c9c2b2',3,V(-.68,.6,z),V(-.68,.68,z));
+  flat('#26221f',-1.14,-.76,.855,1.42,1.95);
+  const st=f/1.68,[sx,sy]=V(-.95,.87,1.68);
+  if(cooking){for(let i=0;i<7;i++){const h=(.05+(reduce.matches?.02:.03*Math.sin(tick*14+i*2)))*st;cx.fillStyle=i%2?'#ff8a36':'#5aa0ff';cx.beginPath();cx.moveTo(sx+(i-3)*.04*st-3,sy+2);cx.lineTo(sx+(i-3)*.04*st,sy-h);cx.lineTo(sx+(i-3)*.04*st+3,sy+2);cx.fill()}}
+  const pb=sy-.05*st;
+  cx.fillStyle='#4b5054';cx.fillRect(sx-.15*st,pb-.17*st,.3*st,.17*st);cx.fillStyle='#6a7075';cx.fillRect(sx-.17*st,pb-.19*st,.34*st,.03*st);cx.fillRect(sx+.15*st,pb-.14*st,.14*st,.03*st);
+  if(cooking){const t=cooking.t;cx.fillStyle=t>.92?'#1f1713':cooking.r.k==='tea'?'#8a9a4a':'#c9803c';cx.beginPath();cx.ellipse(sx,pb-.18*st,.14*st,.03*st,0,0,6.3);cx.fill();
+    for(let i=0;i<6;i++){const u=reduce.matches?(i+1)/7:(tick*.5+i/6)%1;dot(t>.92?`rgba(40,34,30,${.6*(1-u)})`:`rgba(230,222,205,${.3*(1-u)})`,[sx+Math.sin(u*5+i)*.06*st,pb-(.22+u*.5)*st],(.03+u*.06)*st)}}
+  hit(cookUI,[sx-.2*st,pb-.25*st],[sx+.3*st,sy+.1*st]);
+  // counter-top decoration
+  const ds=f/2.2,[dx,dy]=V(-.88,.86,2.2),dk=D('desk');marks.desk=[[dx-.17*ds,dy-.36*ds],[dx+.17*ds,dy]];
+  if(dk==='plant'){cx.fillStyle='#a4583a';path([[dx-.09*ds,dy-.13*ds],[dx+.09*ds,dy-.13*ds],[dx+.06*ds,dy],[dx-.06*ds,dy]]);cx.fill();for(let i=0;i<7;i++){const an=-2.8+i*.42;cx.fillStyle=i%2?'#6f9a4a':'#547a3a';cx.beginPath();cx.ellipse(dx+Math.cos(an)*.08*ds,dy-.15*ds+Math.sin(an)*.1*ds,.09*ds,.032*ds,an,0,6.3);cx.fill()}}
+  if(dk==='radio'){line('#c9c2b2',2,[dx+.08*ds,dy-.2*ds],[dx+.15*ds,dy-.4*ds]);cx.fillStyle='#7a3a2a';cx.fillRect(dx-.17*ds,dy-.2*ds,.34*ds,.2*ds);dot('#2a1c16',[dx-.07*ds,dy-.1*ds],.07*ds);cx.fillStyle='#ffce7a';cx.fillRect(dx+.03*ds,dy-.16*ds,.11*ds,.05*ds);dot('#d9cfb8',[dx+.08*ds,dy-.05*ds],.02*ds);
+    if(!reduce.matches){cx.fillStyle='rgba(255,220,150,.7)';cx.font=`700 13px ${FONT}`;cx.textAlign='center';cx.fillText('♪',dx+Math.sin(tick*2)*6,dy-.3*ds-(tick*12%22))}}
+  // grime: drain the colour, then add damp stains, rust runs and scuffs
+  cx.globalCompositeOperation='saturation';cx.fillStyle='rgba(128,128,128,.38)';cx.fillRect(0,0,Wd,Hd);cx.globalCompositeOperation='source-over';
+  for(let i=0;i<26;i++){const h=hash(i,41),u=hash(i,42),z=.9+u*2.4;
+    if(i<9){const x=i%2?1.195:-1.195,y=2.1-h*.5;q(`rgba(48,26,14,${.12+h*.2})`,V(x,y,z),V(x,y,z+.07),V(x,y-.35-h*.5,z+.045),V(x,y-.35-h*.5,z+.03))}
+    else if(i<17){const[px,py]=V((h-.5)*1.2,0,1.2+u*1.2),s=f/(1.2+u*1.2);cx.fillStyle=`rgba(14,9,6,${.1+u*.14})`;cx.beginPath();cx.ellipse(px,py,(.08+h*.16)*s,(.02+h*.03)*s,0,0,6.3);cx.fill()}
+    else{const[px,py]=V((h-.5)*2.3,H,z),s=f/z;cx.fillStyle='rgba(50,34,18,.16)';cx.beginPath();cx.ellipse(px,py,(.1+u*.2)*s,(.03+u*.04)*s,0,0,6.3);cx.fill()}}
+  const vg=cx.createRadialGradient(Wd/2,camY,f*.35,Wd/2,camY,Math.max(Wd,Hd)*.72);vg.addColorStop(0,'rgba(6,5,5,0)');vg.addColorStop(1,'rgba(6,5,5,.72)');cx.fillStyle=vg;cx.fillRect(0,0,Wd,Hd);
+  // mood lighting
+  const lk=D('lamp');marks.lamp=lk==='string'?[V(L,H,1.7),V(Rr,1.8,1.7)]:[V(-.2,H,2),V(.2,1.72,2)];
+  cx.fillStyle={bulb:'rgba(8,9,12,.4)',camp:'rgba(10,8,8,.28)',string:'rgba(12,8,5,.2)'}[lk];cx.fillRect(0,0,Wd,Hd);
+  const glow=(p,r,c)=>{const g=cx.createRadialGradient(p[0],p[1],0,p[0],p[1],r);g.addColorStop(0,c);g.addColorStop(1,'rgba(255,190,90,0)');cx.fillStyle=g;cx.fillRect(p[0]-r,p[1]-r,r*2,r*2)};
+  if(lk==='string'){for(const z of[1.7,2.7]){const pt=u=>V(L+u*2.4,H-.05-Math.sin(u*Math.PI)*.2,z);line('#2a211a',1.5,...Array.from({length:21},(_,i)=>pt(i/20)));
+      for(let i=1;i<10;i++){const p=pt(i/10);glow(p,f*.13,`rgba(255,200,110,${reduce.matches?.45:.38+.1*Math.sin(tick*2+i*1.7)})`);dot('#ffe2a0',p,Math.max(2,f*.018/z*2))}}}
+  else{const p=V(0,lk==='camp'?1.82:1.9,2),s=f/2;line('#1a1512',2,V(0,H,2),p);
+    glow(p,f*(lk==='camp'?1.1:.75),lk==='camp'?'rgba(255,190,100,.42)':'rgba(255,225,170,.3)');
+    if(lk==='camp'){cx.fillStyle='#3f5a3c';cx.fillRect(p[0]-.08*s,p[1]-.09*s,.16*s,.04*s);cx.fillRect(p[0]-.09*s,p[1]+.08*s,.18*s,.05*s);cx.fillStyle='#ffe2a0';cx.fillRect(p[0]-.065*s,p[1]-.05*s,.13*s,.13*s)}else dot('#ffe9b8',p,.045*s)}
+  if(cooking)glow([sx,sy],f*.35,'rgba(255,130,50,.35)');
+  // tap targets and labels
+  if(decorSlot){const m=marks[decorSlot],xs=m.map(p=>p[0]),ys=m.map(p=>p[1]),x0=Math.max(5,Math.min(...xs)-5),x1=Math.min(Wd-5,Math.max(...xs)+5);
+    cx.strokeStyle='#ffd2c4';cx.lineWidth=2;cx.setLineDash([7,5]);cx.strokeRect(x0,Math.min(...ys)-5,x1-x0,Math.max(...ys)-Math.min(...ys)+10);cx.setLineDash([])}
+  else if(!cooking){
+    cx.font=`700 13px ${FONT}`;cx.textAlign='center';cx.textBaseline='middle';const t='點爐台煮飯',tw=cx.measureText(t).width+14,lx=Math.max(tw/2+6,sx),ly=sy+.16*st;
+    cx.fillStyle='rgba(255,90,54,.95)';cx.fillRect(lx-tw/2,ly-11,tw,22);cx.fillStyle='#1b0f0a';cx.fillText(t,lx,ly);hit(cookUI,[lx-tw/2,ly-11],[lx+tw/2,ly+11]);
+  }
+  if(cooking){
+    const w=Math.min(420,Wd-40),x=(Wd-w)/2,y=Hd-64,C={raw:'#5a6a78',good:'#d8a53c',perfect:'#6fae4a',burnt:'#8a2f24'};
+    cx.fillStyle='rgba(20,17,14,.92)';cx.fillRect(x-10,y-32,w+20,78);
+    cx.font=`700 14px ${FONT}`;cx.textAlign='left';cx.textBaseline='middle';cx.fillStyle='#efe6d6';cx.fillText(`${cooking.r.n}：指針到綠色時起鍋`,x,y-15);
+    let s0=0;for(const[e,n]of ZONES){const s1=Math.min(1,e);cx.fillStyle=C[n];cx.fillRect(x+s0*w,y,(s1-s0)*w,16);s0=s1}
+    cx.font=`700 12px ${FONT}`;cx.textAlign='center';cx.fillStyle='#d9cfb8';[['沒熟',.25],['完美',.75],['燒焦',.96]].forEach(([t,u])=>cx.fillText(t,x+u*w,y+30));
+    cx.fillStyle='#fff';cx.fillRect(x+cooking.t*w-2,y-5,4,26);
+  }
+}
 
 /* ---------- input ---------- */
 let k=1,Wd=0,Hd=0,hits=[],mm={x:0,y:0,r:0};
@@ -547,10 +843,16 @@ const toW=(sx,sy)=>({x:P.x+(sx-Wd/2)/k,y:P.y-(sy-Hd/2)/k});
 cv.addEventListener('pointerdown',e=>{
   if(paused||!mode)return;
   const r=cv.getBoundingClientRect(),sx=e.clientX-r.left,sy=e.clientY-r.top;
+  if(view==='rv'){
+    if(cooking)return serve();
+    const h=hits.findLast(h=>h.act&&sx>h.x0&&sx<h.x1&&sy>h.y0&&sy<h.y1);if(h)h.act();
+    return;
+  }
   if(view==='fp'){
     if(Math.hypot(sx-mm.x,sy-mm.y)<mm.r){view='map';syncTools();return}
     for(let i=hits.length-1;i>=0;i--){const h=hits[i];if(sx>h.x0&&sx<h.x1&&sy>h.y0&&sy<h.y1){
-      if(h.z){if(dist(h.z,P)<25)battle(h.z);else toast('太遠了，走近一點再打')}
+      if(h.rv)enterRV();
+      else if(h.z){if(dist(h.z,P)<25)battle(h.z);else toast('太遠了，走近一點再打')}
       else if(h.p){const d=dist(h.p,P);if(d<=SEARCH_R&&!isLooted(h.p))search();else{toast(`${h.p.name}：${Math.round(d)} 公尺`);if(mode==='demo'&&!isLooted(h.p)){P.tx=h.p.x;P.ty=h.p.y}}}
       return}}
     return;
@@ -571,17 +873,17 @@ let lastL=performance.now();
 setInterval(()=>{
   const now=performance.now(),dt=Math.min(1,(now-lastL)/1000);lastL=now;
   if(!mode||paused)return;
+  if(view==='rv'){senses();return} // zombies can't get in, but nearby places still alert
   if(mode==='demo'){
     let vx=(keys.arrowright||keys.d?1:0)-(keys.arrowleft||keys.a?1:0),vy=(keys.arrowup||keys.w?1:0)-(keys.arrowdown||keys.s?1:0);
     if(vx||vy){P.tx=P.ty=null;S.auto=false;syncTools()}
     else{
       if(P.tx==null&&S.auto){const n=nearest();
-        if(n&&n.d>SEARCH_R*.6){P.tx=n.p.x;P.ty=n.p.y}
-        else if(!n&&dist(P,W.rv)>RV_R*.6){P.tx=W.rv.x;P.ty=W.rv.y}}
+        if(n&&n.d>SEARCH_R*.6){P.tx=n.p.x;P.ty=n.p.y}}
       if(P.tx!=null){vx=P.tx-P.x;vy=P.ty-P.y;if(Math.hypot(vx,vy)<(S.auto?SEARCH_R*.5:1)){P.tx=P.ty=null;vx=vy=0}}
     }
     const l=Math.hypot(vx,vy);
-    if(l){const sp=4*dt;P.x+=vx/l*sp;P.y+=vy/l*sp;P.dir=Math.atan2(vy,vx);P.walk+=sp;S.stepAcc=(S.stepAcc||0)+sp;if(S.stepAcc>.7){S.steps+=Math.floor(S.stepAcc/.7);S.stepAcc%=.7}}
+    if(l){const sp=4*dt;P.x+=vx/l*sp;P.y+=vy/l*sp;P.dir=Math.atan2(vy,vx);P.walk+=sp;drive(sp);S.stepAcc=(S.stepAcc||0)+sp;if(S.stepAcc>.7){S.steps+=Math.floor(S.stepAcc/.7);S.stepAcc%=.7}}
   }
   senses();updZ(dt);
 },100);
@@ -646,7 +948,6 @@ function drawFP(){
   for(let i=cxp-7;i<=cxp+7;i++)for(let j=cyp-7;j<=cyp+7;j++){const h=hash(i,j);if(h>.14)continue;
     const pr=proj(i*c+hash(j,i)*c,j*c+hash(i+7,j)*c);if(pr&&pr.z<70&&Math.abs(pr.rel)<FOV*.6)list.push({pr,t:'deco',h})}
   for(const p of W.pois){const pr=proj(p.x,p.y);if(pr&&pr.d<160&&Math.abs(pr.rel)<FOV*.7)list.push({pr,t:'poi',p})}
-  {const pr=proj(W.rv.x,W.rv.y);if(pr&&pr.d<160&&Math.abs(pr.rel)<FOV*.7)list.push({pr,t:'rv'})}
   for(const z of W.zombies){const pr=proj(z.x,z.y);if(pr&&pr.d<120&&Math.abs(pr.rel)<FOV*.6)list.push({pr,t:'z',z})}
   list.sort((a,b)=>b.pr.z-a.pr.z);
   hits=[];
@@ -655,7 +956,6 @@ function drawFP(){
     cx.globalAlpha=clamp(1.25-z/130,.25,1);
     if(o.t==='deco')drawDeco(x,gy,s,o.h);
     else if(o.t==='poi')drawFacade(o.p,x,gy,s);
-    else if(o.t==='rv')drawRVfp(x,gy,s);
     else drawZfp(o.z,x,gy,s);
     cx.globalAlpha=1;
   }
@@ -691,12 +991,17 @@ function drawFacade(p,x,gy,s){
   cx.fillStyle=d<=SEARCH_R&&!lo&&!hz?'#1b0f0a':'#efe6d6';cx.textBaseline='middle';cx.fillText(lab,x,ly);
   hits.push({x0:l,x1:l+w,y0:ly-12,y1:gy,p});
 }
-function drawRVfp(x,gy,s){
-  const w=7.5*s,h=3*s,l=x-w/2,t=gy-h-.5*s;
-  cx.fillStyle='#d8cfb9';cx.fillRect(l,t,w,h);cx.fillStyle='#a0522d';cx.fillRect(l,t+h*.55,w,h*.14);
-  cx.fillStyle='#2a3238';cx.fillRect(l+w*.08,t+h*.18,w*.22,h*.28);cx.fillRect(l+w*.4,t+h*.18,w*.22,h*.28);cx.fillRect(l+w*.74,t+h*.12,w*.2,h*.4);
-  cx.fillStyle='#111';cx.beginPath();cx.arc(l+w*.2,gy-.45*s,.45*s,0,6.3);cx.arc(l+w*.8,gy-.45*s,.45*s,0,6.3);cx.fill();
-  if(s>6){cx.font=`700 ${clamp(s*.6,11,15)}px ${FONT}`;cx.fillStyle='#efe6d6';cx.textAlign='center';cx.fillText('房車',x,t-10)}
+function drawDash(){
+  const h=Math.min(96,Hd*.17),t=Hd-h,x=Wd*.3,r=Math.min(h*.95,Wd*.19),y=Hd+r*.15,turn=clamp(wrap(P.vdir-P.dir)*1.5,-1.2,1.2);
+  cx.fillStyle='#1c1815';cx.beginPath();cx.moveTo(0,t+14);cx.quadraticCurveTo(Wd/2,t-12,Wd,t+14);cx.lineTo(Wd,Hd);cx.lineTo(0,Hd);cx.fill();
+  cx.strokeStyle='#4a3a2c';cx.lineWidth=3;cx.beginPath();cx.moveTo(0,t+14);cx.quadraticCurveTo(Wd/2,t-12,Wd,t+14);cx.stroke();
+  cx.fillStyle='#24201b';cx.fillRect(0,0,Wd*.022,Hd);cx.fillRect(Wd*.978,0,Wd*.022,Hd);
+  cx.save();cx.translate(x,y);cx.rotate(turn);cx.strokeStyle='#0c0a09';cx.lineWidth=Math.max(7,r*.13);cx.beginPath();cx.arc(0,0,r,0,6.3);cx.stroke();
+  cx.lineWidth=Math.max(5,r*.1);for(const a of[Math.PI*1.12,Math.PI*1.88,Math.PI/2]){cx.beginPath();cx.moveTo(0,0);cx.lineTo(Math.cos(a)*r,Math.sin(a)*r);cx.stroke()}
+  cx.fillStyle='#a0522d';cx.beginPath();cx.arc(0,0,r*.24,0,6.3);cx.fill();cx.restore();
+  const w=Math.min(76,Wd*.17),gx=Wd*.53,gy=t+h*.3;cx.fillStyle='#0c0a09';cx.fillRect(gx,gy,w,h*.5);
+  cx.font=`700 11px ${FONT}`;cx.textAlign='left';cx.textBaseline='middle';cx.fillStyle='#a99b86';cx.fillText('油量',gx+6,gy+h*.14);
+  cx.fillStyle='#3a2a25';cx.fillRect(gx+6,gy+h*.29,w-12,6);cx.fillStyle=S.fuel<=1?'#ff5a36':'#d8a53c';cx.fillRect(gx+6,gy+h*.29,(w-12)*Math.min(1,S.fuel/8),6);
 }
 function drawZfp(z,x,gy,s){
   const hh=1.8*s*(z.k.n==='腫脹者'?1.05:1),bw=(z.k.n==='腫脹者'?.75:.5)*s,sw=Math.sin(z.ph)*.12*s;
@@ -719,7 +1024,6 @@ function drawMini(){
   cx.strokeStyle='#3d3731';cx.lineCap='round';
   for(const rd of W.roads){cx.lineWidth=Math.max(1.5,rd.w*sc);cx.beginPath();rd.pts.forEach((p,i)=>{const[a,b]=T(p[0],p[1]);i?cx.lineTo(a,b):cx.moveTo(a,b)});cx.stroke()}
   for(const p of W.pois){const[a,b]=T(p.x,p.y);cx.fillStyle=isLooted(p)?'#4a443c':S.checked[p.id]?'#ff3b2a':TYPES[p.t].c;cx.fillRect(a-3,b-3,6,6)}
-  {const[a,b]=T(W.rv.x,W.rv.y);cx.fillStyle='#efe6d6';cx.fillRect(a-4,b-2,8,4)}
   for(const z of W.zombies){const[a,b]=T(z.x,z.y);cx.fillStyle='#8fb35a';cx.beginPath();cx.arc(a,b,2.5,0,6.3);cx.fill()}
   cx.restore();
   cx.strokeStyle='#5a4f44';cx.lineWidth=1.5;cx.beginPath();cx.arc(x,y,r,0,6.3);cx.stroke();
@@ -749,13 +1053,13 @@ function drawMap(){
     cx.fillStyle=lo?'#7a7064':(p.t==='hosp'?'#a3271c':'#14110d');cx.font=`900 ${r*1.15}px ${FONT}`;cx.textAlign='center';cx.textBaseline='middle';cx.fillText(lo?'空':T.g,x,gy+1);
     if(dist(p,P)<130){cx.font=`700 12px ${FONT}`;cx.fillStyle=lo?'#6f665a':'#e9dfcd';cx.fillText(p.name.length>12?p.name.slice(0,12)+'…':p.name,x,y+h/2+10)}
   }
-  {const[x,y]=S2(W.rv.x,W.rv.y);cx.fillStyle='#d8cfb9';cx.fillRect(x-8*k,y-3.5*k,16*k,7*k);cx.fillStyle='#a0522d';cx.fillRect(x-8*k,y-1*k,16*k,2*k);cx.font=`700 12px ${FONT}`;cx.fillStyle='#efe6d6';cx.textAlign='center';cx.fillText('房車',x,y+3.5*k+11)}
   for(const z of W.zombies){const[x,y]=S2(z.x,z.y);cx.fillStyle=z.k.c;cx.beginPath();cx.arc(x,y,Math.max(5,1.7*k),0,6.3);cx.fill();cx.fillStyle='#ff3b2a';cx.fillRect(x-2,y-2,2,2);cx.fillRect(x+1,y-2,2,2)}
   const x=Wd/2,y=Hd/2,s=Math.max(7,2*k);
   cx.strokeStyle='rgba(255,90,54,.3)';cx.setLineDash([6,6]);cx.lineWidth=1.5;cx.beginPath();cx.arc(x,y,SEARCH_R*k,0,6.3);cx.stroke();cx.setLineDash([]);
   if(P.tx!=null){const[tx,ty]=S2(P.tx,P.ty);cx.strokeStyle='#efe6d6';cx.lineWidth=2;cx.beginPath();cx.moveTo(tx-5,ty-5);cx.lineTo(tx+5,ty+5);cx.moveTo(tx+5,ty-5);cx.lineTo(tx-5,ty+5);cx.stroke()}
-  cx.fillStyle='#f2e6cf';cx.beginPath();cx.arc(x,y,s,0,6.3);cx.fill();cx.strokeStyle='#ff5a36';cx.lineWidth=2.5;cx.stroke();
-  cx.fillStyle='#14110d';cx.beginPath();cx.arc(x+Math.cos(P.dir)*s*.5,y-Math.sin(P.dir)*s*.5,s*.22,0,6.3);cx.fill();
+  cx.save();cx.translate(x,y);cx.rotate(-P.dir);const l=s*3.4,w=s*1.7;
+  cx.fillStyle='#d8cfb9';cx.fillRect(-l/2,-w/2,l,w);cx.fillStyle='#a0522d';cx.fillRect(-l/2,-w*.12,l*.72,w*.24);
+  cx.fillStyle='#2a3238';cx.fillRect(l*.27,-w*.4,l*.13,w*.8);cx.strokeStyle='#ff5a36';cx.lineWidth=2;cx.strokeRect(-l/2,-w/2,l,w);cx.restore();
 }
 
 /* ---------- HUD ---------- */
@@ -764,35 +1068,44 @@ function hud(){
   $('#stats').innerHTML=
     `<span class="chip${lo(S.hp,30)}">生命<b>${S.hp}</b><span class="hpbar"><i style="width:${S.hp}%"></i></span></span>`+
     ['food','water','fuel','ammo','med','parts'].map(k=>`<span class="chip${lo(S[k],k==='fuel'?2:0)}">${RES[k]}<b>${S[k]}</b></span>`).join('')+
-    `<span class="chip${lo(S.rv,25)}">房車<b>${S.rv}%</b></span><span class="chip">搜索<b>Lv${lv()}</b>${teamScout()?`<b>+${teamScout()}</b>`:''}</span><span class="chip">發現率<b>${Math.round(detectP()*100)}%</b></span><span class="chip">步數<b>${S.steps}</b></span>`;
+    `<span class="chip${lo(S.rv,25)}">房車<b>${S.rv}%</b></span><span class="chip">搜索<b>Lv${lv()}</b>${teamScout()+(mealOn('tea')?2:0)?`<b>+${teamScout()+(mealOn('tea')?2:0)}</b>`:''}</span><span class="chip">發現率<b>${Math.round(detectP()*100)}%</b></span><span class="chip">步數<b>${S.steps}</b></span>`;
   $('#day').textContent=`第 ${S.day} 天`;
   let seats='';for(let i=0;i<S.seats;i++){const m=S.party[i];seats+=m?`<span class="seat f" title="${esc(m.d)}">${esc(m.n)}<em>${esc(m.r)}</em></span>`:'<span class="seat">空床位</span>'}
-  $('#party').innerHTML=`<span class="seat f">你<em>隊長</em></span>`+seats;
+  $('#party').innerHTML=`<span class="seat f">你<em>隊長</em></span>`+(S.dog?`<span class="seat f">${esc(S.dog.n)}<em>小狗</em></span>`:'')+seats;
   if(!mode)return;
-  const n=nearest(),dRV=dist(P,W.rv);
+  const n=nearest();
   let t;
   if(n&&n.d<=SEARCH_R)t=`<b>${esc(n.p.name)}</b> <small>${TYPES[n.p.t].n}・${Math.round(n.d)} 公尺${S.checked[n.p.id]?'・有喪屍潮':'・可以搜刮'}</small>`;
   else if(n)t=`最近：<b>${esc(n.p.name)}</b> <small>${Math.round(n.d)} 公尺・${mode==='demo'?(S.auto?'自動走過去中':'點它走過去'):'走過去'}</small>`;
-  else t='這區已經搜刮光了，回房車開往下一區吧。';
-  if(dRV<=RV_R)t+=' <small>・在房車旁</small>';
+  else t='這區已經搜刮光了，繼續往前開，或進房車睡到明天。';
   if(offline)t+=' <small>・離線地點</small>';
+  const rv=view==='rv';
+  if(rv){
+    const m=S.meal&&S.meal.day===S.day&&RECIPES.find(r=>r.k===S.meal.k);
+    t=`<b>房車內</b> <small>舒適度 ${comfort()}${m?`・${m.d}`:''}・喪屍進不來</small>`;
+  }
   $('#near').innerHTML=t;
-  $('#bSearch').disabled=!(n&&n.d<=SEARCH_R);
-  $('#bGo').disabled=dRV>RV_R;
+  const set=(id,txt,dis)=>{const b=$(id);if(b.textContent!==txt)b.textContent=txt;b.disabled=dis};
+  set('#bSearch',rv?(cooking?'起鍋！':'烹飪'):'搜刮',!rv&&!(n&&n.d<=SEARCH_R));
+  set('#bHeal',rv?'裝潢':'治療',!!cooking);
+  set('#bFix',rv?'睡覺':'修車',!!cooking);
+  set('#bRV',rv?'駕駛座':'進車內',!!cooking);
 }
 
 let last=performance.now(),hudT=0;
 function frame(now){
   const dt=Math.min(.1,(now-last)/1000);last=now;tick+=dt;
   P.vdir+=wrap(P.dir-P.vdir)*Math.min(1,dt*5);
-  if(view==='fp'){drawFP();fx(dt);drawMini()}else{drawMap();fx(dt)}
+  if(cooking&&!paused){cooking.t+=dt/COOK_T;if(cooking.t>=1){cooking.t=1;serve()}}
+  if(view==='rv')drawRV(dt);
+  else if(view==='fp'){drawFP();fx(dt);drawDash();drawMini()}else{drawMap();fx(dt)}
   hudT+=dt;if(hudT>.2){hudT=0;hud()}
   requestAnimationFrame(frame);
 }
 buildDemo();hud();syncTools();requestAnimationFrame(frame);
 
 modal('末日搜刮',
-  `<p>喪屍爆發第 ${S.day} 天。你開著房車在城市裡求生：走到真實世界的便利商店、藥局、加油站附近就能搜刮物資。</p>
+  `<p>喪屍爆發第 ${S.day} 天。你開著房車在城市裡求生，你走到哪，房車就開到哪：靠近真實世界的便利商店、藥局、加油站就能搜刮物資。</p>
    <p>有些搜刮點藏著<b>喪屍潮</b>。搜索技能越高、隊上越多擅長偵查的夥伴，越容易提前發現。</p>
    <p>平常放著走路就好，遇到喪屍、地點或倖存者時會震動和發出聲音提醒你；20 秒沒回應，隊伍會自動應戰。</p>
    <p class="dim">示範模式會自動走路，可以先體驗看看。真實定位模式要用手機開啟 GitHub Pages 的網址。地圖資料 © OpenStreetMap contributors</p>`,
