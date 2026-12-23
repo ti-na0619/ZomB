@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>末日搜刮原型</title>
-<meta name="claude:search" content="喪屍末日主題的 2D 定位遊戲原型，以第一人稱街景呈現。玩家走向便利商店、藥局、加油站等地點搜刮物資，搜刮點可能藏著喪屍潮，要靠搜索等級或擅長偵查的隊友才能提前發現。平常放著走路即可，遇到喪屍或地點時會震動與音效提醒。類似 Pokémon GO 加上電子雞式的放置提醒與房車倖存者取捨。">
+<meta name="claude:search" content="喪屍末日主題的 2D 定位遊戲原型，以第一人稱街景呈現。玩家走向便利商店、藥局、加油站等地點搜刮物資，搜刮點可能藏著喪屍潮，要靠搜索等級或擅長偵查的隊友才能提前發現。平常放著走路即可，遇到喪屍或地點時會震動與音效提醒。類似 Pokémon GO 加上電子雞式的放置提醒與房車倖存者取捨。開場有可操作的前導故事、角色建立和生存數值配點。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&display=swap" rel="stylesheet">
 <style>
@@ -1493,10 +1493,11 @@ const Intro=(()=>{
   }
   function stepMode(){
     skip.hidden=true;scene=camp;look={...S.char.look};street={};fade=0;when.textContent='';Object.assign(cam,{x:2.75,y:2.75,z:.95,zoom:1});
+    const realB=`<button id="inReal"${inFrame?'':' class="main"'}>用我的真實位置</button>`,demoB=`<button id="inDemo"${inFrame?' class="main"':''}>示範模式（不用出門，會自動走路）</button>`;
     show(`<h2>${esc(S.char.name)}，第 ${S.day} 天</h2>
       <p>走到便利商店、藥局、加油站附近就能搜刮。平常放著走路就好，遇到狀況會震動和出聲提醒你。</p>
-      <div class="inNav"><button class="main" id="inReal">用我的真實位置</button></div><button id="inDemo">示範模式（不用出門，會自動走路）</button>
-      <p>真實位置要在手機瀏覽器開啟網站並允許定位。地圖資料 © OpenStreetMap contributors</p>`);
+      ${inFrame?demoB+realB:realB+demoB}
+      <p>${inFrame?'這個預覽視窗不能定位，真實位置要改用手機瀏覽器開啟網站。':'真實位置要允許瀏覽器使用定位。'}地圖資料 © OpenStreetMap contributors</p>`);
     $('#inReal').onclick=()=>{unlockAudio();hide();startReal()};
     $('#inDemo').onclick=()=>{unlockAudio();hide();startDemo();greet()};
   }
